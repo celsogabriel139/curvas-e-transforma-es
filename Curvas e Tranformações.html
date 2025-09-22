@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Exercício 2 - Trajetórias Curvas</title>
+    <style>
+        body { margin: 0; padding: 20px; background: linear-gradient(135deg, #0f0f23, #1a1a2e); color: white; font-family: Arial, sans-serif; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .controls { 
+            background: rgba(255,255,255,0.1); 
+            padding: 20px; 
+            border-radius: 10px; 
+            margin-bottom: 20px; 
+            backdrop-filter: blur(10px);
+        }
+        .exercise-section {
+            background: rgba(255,255,255,0.05);
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 8px;
+            border-left: 4px solid #4CAF50;
+        }
+        button { 
+            margin: 5px; 
+            padding: 12px 25px; 
+            background: linear-gradient(45deg, #4CAF50, #45a049); 
+            color: white; 
+            border: none; 
+            border-radius: 25px; 
+            cursor: pointer; 
+            transition: all 0.3s ease;
+            font-weight: bold;
+        }
+        button:hover { 
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+        button:disabled { 
+            background: #555; 
+            cursor: not-allowed; 
+            transform: none;
+            box-shadow: none;
+        }
+        canvas { 
+            border: 2px solid #444; 
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        .info { 
+            margin-top: 15px; 
+            padding: 15px; 
+            background: rgba(0,0,0,0.3); 
+            border-radius: 8px;
+            border-left: 4px solid #2196F3;
+        }
+        .math-display {
+            background: rgba(255,255,255,0.1);
+            padding: 10px;
+            border-radius: 5px;
+            font-family: 'Courier New', monospace;
+            margin: 5px 0;
+        }
+        .speed-control {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 10px 0;
+        }
+        .speed-control input {
+            width: 150px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 Exercício 2 - Animação de Partículas em Trajetórias Curvas</h1>
+        
+        <div class="controls">
+            <div class="exercise-section">
+                <h3>2a) Movimento Circular A→B em Arcos de 30°</h3>
+                <div class="math-display">
+                    A = (2,-2,-3) → B = (2,1,0) | Centro C = (0,-1,-1)<br>
+                    Arcos de 30° = π/6 radianos cada
+                </div>
+                <button onclick="startCircularArcs()" id="btn2a">🔄 Iniciar Movimento em Arcos</button>
+            </div>
+            
+            <div class="exercise-section">
+                <h3>2b) Transformação Composta Sequencial</h3>
+                <div class="math-display">
+                    1. Rotação 30° em torno de reta (1,-1,1) por (-1,1,0)<br>
+                    2. Escala: Sx=3, Sy=-2, Sz=0.5<br>
+                    3. Translação: T=(1,-2,-3)
+                </div>
+                <button onclick="startCompositeSequence()" id="btn2b">⚙️ Sequência de Transformações</button>
+            </div>
+            
+            <div class="exercise-section">
+                <h3>2c) Reflexão + Rotação Combinada</h3>
+                <div class="math-display">
+                    1. Reflexão no plano: x - y = 1<br>
+                    2. Rotação 30° anti-horária em torno de (t,0,-t)
+                </div>
+                <button onclick="startReflectionRotation()" id="btn2c">🔄 Reflexão + Rotação</button>
+            </div>
+            
+            <div class="speed-control">
+                <label>Velocidade da Animação:</label>
+                <input type="range" id="speedSlider" min="0.2" max="3" step="0.1" value="1">
+                <span id="speedValue">1.0x</span>
+            </div>
+            
+            <div style="text-align: center; margin-top: 15px;">
+                <button onclick="reset()">🔄 Reset Tudo</button>
+                <button onclick="toggleCamera()">📹 Câmera Orbital</button>
+                <button onclick="showAllPaths()">👁️ Mostrar Todas as Trajetórias</button>
+            </div>
+        </div>
+        
+        <canvas id="canvas" width="1000" height="700"></canvas>
+        
+        <div class="info" id="info">
+            <strong>Status:</strong> Pronto para iniciar. Escolha uma animação acima.
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        let scene, camera, renderer;
+        let particles = [];
+        let trajectories = [];
+        let currentObjects = [];
+        let animationId;
+        let isAnimating = false;
+        let cameraMode = 0;
+        let cameraAngle = 0;
+        let animationSpeed = 1;
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, 1000/700, 0.1, 1000);
+            
+            const canvas = document.getElementById('canvas');
+            renderer = new THREE.WebGLRenderer({canvas: canvas, antialias: true});
+            renderer.setSize(1000, 700);
+            renderer.setClearColor(0x0a0a1a);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+            setupLighting();
+            setupControls();
+            
+            camera.position.set(12, 10, 12);
+            camera.lookAt(0, 0, 0);
+
+            animate();
+        }
+
+        function setupLighting() {
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.3);
+            scene.add(ambientLight);
+            
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(15, 15, 10);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            scene.add(directionalLight);
+
+            const pointLight1 = new THREE.PointLight(0x4CAF50, 0.6, 20);
+            pointLight1.position.set(5, 5, 5);
+            scene.add(pointLight1);
+
+            const pointLight2 = new THREE.PointLight(0x2196F3, 0.4, 15);
+            pointLight2.position.set(-5, 3, -5);
+            scene.add(pointLight2);
+
+            // Eixos de referência melhorados
+            const axesHelper = new THREE.AxesHelper(8);
+            scene.add(axesHelper);
+
+            // Grade no chão
+            const gridHelper = new THREE.GridHelper(20, 20, 0x444444, 0x222222);
+            scene.add(gridHelper);
+        }
+
+        function setupControls() {
+            const speedSlider = document.getElementById('speedSlider');
+            const speedValue = document.getElementById('speedValue');
+            
+            speedSlider.addEventListener('input', (e) => {
+                animationSpeed = parseFloat(e.target.value);
+                speedValue.textContent = animationSpeed.toFixed(1) + 'x';
+            });
+        }
+
+        function animate() {
+            if (cameraMode === 1) {
+                cameraAngle += 0.005 * animationSpeed;
+                const radius = 18;
+                camera.position.x = Math.cos(cameraAngle) * radius;
+                camera.position.z = Math.sin(cameraAngle) * radius;
+                camera.position.y = 12;
+                camera.lookAt(0, 0, 0);
+            }
+            
+            requestAnimationFrame(animate);
+            renderer.render(scene, camera);
+        }
+
+        function reset() {
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+            }
+            isAnimating = false;
+            
+            currentObjects.forEach(obj => scene.remove(obj));
+            currentObjects = [];
+            particles = [];
+            trajectories = [];
+            
+            document.querySelectorAll('button[id^="btn"]').forEach(btn => btn.disabled = false);
+            updateInfo('Reset completo. Sistema pronto para nova animação.');
+        }
+
+        function toggleCamera() {
+            cameraMode = (cameraMode + 1) % 2;
+            if (cameraMode === 0) {
+                camera.position.set(12, 10, 12);
+                camera.lookAt(0, 0, 0);
+            }
+        }
+
+        function updateInfo(text) {
+            document.getElementById('info').innerHTML = `<strong>Status:</strong> ${text}`;
+        }
+
+        function createParticle(position, color, size = 0.2) {
+            const geometry = new THREE.SphereGeometry(size, 16, 16);
+            const material = new THREE.MeshLambertMaterial({
+                color: color,
+                emissive: new THREE.Color(color).multiplyScalar(0.2)
+            });
+            const particle = new THREE.Mesh(geometry, material);
+            particle.position.copy(position);
+            particle.castShadow = true;
+            scene.add(particle);
+            currentObjects.push(particle);
+            return particle;
+        }
+
+        function createTrajectory(points, color, opacity = 0.8) {
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const material = new THREE.LineBasicMaterial({
+                color: color,
+                opacity: opacity,
+                transparent: true,
+                linewidth: 3
+            });
+            const trajectory = new THREE.Line(geometry, material);
+            scene.add(trajectory);
+            currentObjects.push(trajectory);
+            return trajectory;
+        }
+
+        function createMarker(position, color, label) {
+            const group = new THREE.Group();
+            
+            // Esfera principal
+            const sphere = createParticle(new THREE.Vector3(0, 0, 0), color, 0.25);
+            scene.remove(sphere);
+            group.add(sphere);
+            
+            // Anel indicador
+            const ringGeometry = new THREE.RingGeometry(0.4, 0.5, 16);
+            const ringMaterial = new THREE.MeshBasicMaterial({
+                color: color,
+                transparent: true,
+                opacity: 0.6,
+                side: THREE.DoubleSide
+            });
+            const ring = new THREE.Mesh(ringGeometry, ringMaterial);
+            ring.position.y = 0.8;
+            ring.lookAt(camera.position);
+            group.add(ring);
+            
+            group.position.copy(position);
+            scene.add(group);
+            currentObjects.push(group);
+            return group;
+        }
+
+        function startCircularArcs() {
+            if (isAnimating) return;
+            reset();
+            
+            document.getElementById('btn2a').disabled = true;
+            updateInfo('Iniciando movimento circular em arcos de 30°...');
+            
+            const A = new THREE.Vector3(2, -2, -3);
+            const B = new THREE.Vector3(2, 1, 0);
+            const C = new THREE.Vector3(0, -1, -1);
+            
+            // Criar marcadores
+            createMarker(A, 0xff0000, 'A');
+            createMarker(B, 0x00ff00, 'B');
+            createMarker(C, 0x0000ff, 'C');
+            
+            // Calcular parâmetros do movimento circular
+            const CA = A.clone().sub(C);
+            const CB = B.clone().sub(C);
+            const axis = CA.clone().cross(CB).normalize();
+            const totalAngle = CA.angleTo(CB);
+            const radius = CA.length();
+            
+            // Criar trajetória completa
+            const fullTrajectoryPoints = [];
+            const steps = 100;
+            
+            for (let i = 0; i <= steps; i++) {
+                const t = i / steps;
+                const angle = totalAngle * t;
+                const rotatedCA = CA.clone();
+                rotatedCA.applyAxisAngle(axis, angle);
+                fullTrajectoryPoints.push(C.clone().add(rotatedCA));
+            }
+            
+            createTrajectory(fullTrajectoryPoints, 0xffff00, 0.3);
+            
+            // Criar partícula
+            const particle = createParticle(A.clone(), 0xff6600, 0.3);
+            particles.push(particle);
+            
+            // Animar em arcos de 30°
+            const arcAngle = Math.PI / 6; // 30°
+            const totalArcs = Math.ceil(totalAngle / arcAngle);
+            let currentArc = 0;
+            let trailPoints = [];
+            
+            isAnimating = true;
+            
+            function animateArc() {
+                if (!isAnimating || currentArc >= totalArcs) {
+                    isAnimating = false;
+                    document.getElementById('btn2a').disabled = false;
+                    updateInfo(`Movimento circular completo! ${totalArcs} arcos de 30° executados.`);
+                    return;
+                }
+                
+                updateInfo(`Executando arco ${currentArc + 1}/${totalArcs} (30° cada)`);
+                
+                const startAngle = currentArc * arcAngle;
+                const endAngle = Math.min((currentArc + 1) * arcAngle, totalAngle);
+                const arcSteps = 25;
+                let step = 0;
+                
+                function stepInArc() {
+                    if (!isAnimating || step >= arcSteps) {
+                        currentArc++;
+                        setTimeout(animateArc, 800 / animationSpeed); // Pausa entre arcos
+                        return;
+                    }
+                    
+                    const t = step / arcSteps;
+                    const currentAngle = startAngle + (endAngle - startAngle) * t;
+                    
+                    const rotatedCA = CA.clone();
+                    rotatedCA.applyAxisAngle(axis, currentAngle);
+                    const position = C.clone().add(rotatedCA);
+                    
+                    particle.position.copy(position);
+                    trailPoints.push(position.clone());
+                    
+                    // Atualizar rastro
+                    if (trailPoints.length > 1) {
+                        const oldTrail = scene.getObjectByName('currentTrail');
+                        if (oldTrail) scene.remove(oldTrail);
+                        
+                        const trail = createTrajectory(trailPoints, 0xff0066);
+                        trail.name = 'currentTrail';
+                    }
+                    
+                    step++;
+                    setTimeout(stepInArc, 50 / animationSpeed);
+                }
+                
+                stepInArc();
+            }
+            
+            animateArc();
+        }
+
+        function startCompositeSequence() {
+            if (isAnimating) return;
+            reset();
+            
+            document.getElementById('btn2b').disabled = true;
+            updateInfo('Iniciando sequência de transformações compostas...');
+            
+            // Criar objeto para transformar (cubo)
+            const geometry = new THREE.BoxGeometry(2, 2, 2);
+            const material = new THREE.MeshLambertMaterial({
+                color: 0x00ff88,
+                transparent: true,
+                opacity: 0.8
+            });
+            const cube = new THREE.Mesh(geometry, material);
+            cube.castShadow = true;
+            
+            // Wireframe para melhor visualização
+            const wireframe = new THREE.EdgesGeometry(geometry);
+            const wireframeMesh = new THREE.LineSegments(
+                wireframe, 
+                new THREE.LineBasicMaterial({color: 0xffffff, linewidth: 2})
+            );
+            cube.add(wireframeMesh);
+            
+            scene.add(cube);
+            currentObjects.push(cube);
+            
+            // Visualizar reta de rotação
+            const axisPoints = [];
+            for (let t = -4; t <= 4; t += 0.1) {
+                axisPoints.push(new THREE.Vector3(-1 + t, 1 - t, 0 + t));
+            }
+            createTrajectory(axisPoints, 0xff0000, 0.6);
+            
+            let transformStep = 0;
+            isAnimating = true;
+            
+            function executeTransform() {
+                if (!isAnimating) return;
+                
+                switch(transformStep) {
+                    case 0:
+                        updateInfo('Passo 1: Aplicando rotação de 30° em torno da reta...');
+                        
+                        // Mover para ponto na reta
+                        cube.position.set(-1, 1, 0);
+                        
+                        const axis = new THREE.Vector3(1, -1, 1).normalize();
+                        const targetAngle = Math.PI / 6;
+                        let rotationProgress = 0;
+                        const rotationSteps = 40;
+                        
+                        function rotateStep() {
+                            if (rotationProgress >= rotationSteps) {
+                                transformStep++;
+                                setTimeout(executeTransform, 1000 / animationSpeed);
+                                return;
+                            }
+                            
+                            const currentAngle = (targetAngle / rotationSteps) * (rotationProgress + 1);
+                            cube.setRotationFromAxisAngle(axis, currentAngle);
+                            rotationProgress++;
+                            
+                            setTimeout(rotateStep, 30 / animationSpeed);
+                        }
+                        rotateStep();
+                        break;
+                        
+                    case 1:
+                        updateInfo('Passo 2: Aplicando escala (3, -2, 0.5)...');
+                        
+                        const targetScale = new THREE.Vector3(3, -2, 0.5);
+                        let scaleProgress = 0;
+                        const scaleSteps = 30;
+                        const originalScale = new THREE.Vector3(1, 1, 1);
+                        
+                        function scaleStep() {
+                            if (scaleProgress >= scaleSteps) {
+                                transformStep++;
+                                setTimeout(executeTransform, 1000 / animationSpeed);
+                                return;
+                            }
+                            
+                            const t = (scaleProgress + 1) / scaleSteps;
+                            // Interpolação suave
+                            const currentScale = originalScale.clone().lerp(targetScale, 
+                                0.5 * (1 - Math.cos(Math.PI * t)));
+                            cube.scale.copy(currentScale);
+                            scaleProgress++;
+                            
+                            setTimeout(scaleStep, 60 / animationSpeed);
+                        }
+                        scaleStep();
+                        break;
+                        
+                    case 2:
+                        updateInfo('Passo 3: Aplicando translação (1, -2, -3)...');
+                        
+                        const startPos = cube.position.clone();
+                        const translation = new THREE.Vector3(1, -2, -3);
+                        let transProgress = 0;
+                        const transSteps = 35;
+                        
+                        function translateStep() {
+                            if (transProgress >= transSteps) {
+                                isAnimating = false;
+                                document.getElementById('btn2b').disabled = false;
+                                updateInfo('Sequência de transformações concluída! Rotação → Escala → Translação');
+                                return;
+                            }
+                            
+                            const t = (transProgress + 1) / transSteps;
+                            // Movimento suave com easing
+                            const easeT = 0.5 * (1 - Math.cos(Math.PI * t));
+                            const currentPos = startPos.clone().add(translation.clone().multiplyScalar(easeT));
+                            cube.position.copy(currentPos);
+                            transProgress++;
+                            
+                            setTimeout(translateStep, 50 / animationSpeed);
+                        }
+                        translateStep();
+                        break;
+                }
+            }
+            
+            executeTransform();
+        }
+
+        function startReflectionRotation() {
+            if (isAnimating) return;
+            reset();
+            
+            document.getElementById('btn2c').disabled = true;
+            updateInfo('Iniciando reflexão seguida de rotação...');
+            
+            // Criar objeto complexo para melhor visualização
+            const group = new THREE.Group();
+            
+            // Corpo principal
+            const mainGeometry = new THREE.CylinderGeometry(0.8, 1.2, 2, 8);
+            const mainMaterial = new THREE.MeshLambertMaterial({color: 0xff9800});
+            const mainMesh = new THREE.Mesh(mainGeometry, mainMaterial);
+            mainMesh.castShadow = true;
+            group.add(mainMesh);
+            
+            // Marcador direcional
+            const markerGeometry = new THREE.ConeGeometry(0.3, 0.8, 6);
+            const markerMaterial = new THREE.MeshLambertMaterial({color: 0xff0000});
+            const marker = new THREE.Mesh(markerGeometry, markerMaterial);
+            marker.position.set(1.5, 0, 0);
+            marker.rotation.z = -Math.PI / 2;
+            group.add(marker);
+            
+            group.position.set(2, 1, 0.5);
+            scene.add(group);
+            currentObjects.push(group);
+            
+            // Visualizar plano de reflexão x - y = 1
+            const planeGeometry = new THREE.PlaneGeometry(8, 8);
+            const planeMaterial = new THREE.MeshLambertMaterial({
+                color: 0x0088ff,
+                transparent: true,
+                opacity: 0.25,
+                side: THREE.DoubleSide
+            });
+            const plane = new THREE.Mesh(planeGeometry, planeMaterial);
+            
+            // Orientar plano corretamente para x - y = 1
+            // O plano x - y = 1 tem normal (1, -1, 0)
+            const planeNormal = new THREE.Vector3(1, -1, 0).normalize();
+            
+            // Para orientar o plano, usamos rotateOnAxis
+            plane.rotateOnAxis(new THREE.Vector3(0, 0, 1), Math.atan2(-1, 1)); // Ângulo da normal no plano XY
+            
+            // Posicionar o plano: um ponto que satisfaz x - y = 1 é (1, 0, 0)
+            plane.position.set(0.5, -0.5, 0);
+            scene.add(plane);
+            currentObjects.push(plane);
+            
+            // Visualizar eixo de rotação (t, 0, -t)
+            const rotAxisPoints = [];
+            for (let t = -5; t <= 5; t += 0.1) {
+                rotAxisPoints.push(new THREE.Vector3(t, 0, -t));
+            }
+            createTrajectory(rotAxisPoints, 0xff4444, 0.8);
+            
+            let operationStep = 0;
+            isAnimating = true;
+            
+            function executeOperation() {
+                if (!isAnimating) return;
+                
+                switch(operationStep) {
+                    case 0:
+                        updateInfo('Passo 1: Executando reflexão no plano x - y = 1...');
+                        
+                        // Calcular reflexão
+                        const n = new THREE.Vector3(1, -1, 0).normalize();
+                        const originalPosition = group.position.clone();
+                        
+                        // Para o plano x - y = 1, um ponto no plano é (1, 0, 0)
+                        const planePoint = new THREE.Vector3(1, 0, 0);
+                        
+                        // Vetor do ponto no plano até o objeto
+                        const toObject = originalPosition.clone().sub(planePoint);
+                        
+                        // Distância do objeto ao plano (produto escalar com normal)
+                        const distance = toObject.dot(n);
+                        
+                        // Posição refletida: objeto - 2 * distância * normal
+                        const reflected = originalPosition.clone().sub(n.clone().multiplyScalar(2 * distance));
+                        
+                        let reflectProgress = 0;
+                        const reflectSteps = 50;
+                        
+                        function reflectStep() {
+                            if (reflectProgress >= reflectSteps) {
+                                operationStep++;
+                                setTimeout(executeOperation, 1500 / animationSpeed);
+                                return;
+                            }
+                            
+                            const t = (reflectProgress + 1) / reflectSteps;
+                            const easeT = 0.5 * (1 - Math.cos(Math.PI * t));
+                            const currentPos = originalPosition.clone().lerp(reflected, easeT);
+                            group.position.copy(currentPos);
+                            
+                            // Rotação visual para mostrar reflexão
+                            group.rotation.y = Math.sin(t * Math.PI) * 0.5;
+                            
+                            reflectProgress++;
+                            setTimeout(reflectStep, 40 / animationSpeed);
+                        }
+                        reflectStep();
+                        break;
+                        
+                    case 1:
+                        updateInfo('Passo 2: Aplicando rotação de 30° em torno do eixo (t,0,-t)...');
+                        
+                        group.rotation.y = 0; // Reset rotação temporária
+                        
+                        const rotAxis = new THREE.Vector3(1, 0, -1).normalize();
+                        const rotAngle = Math.PI / 6; // 30°
+                        let rotProgress = 0;
+                        const rotSteps = 45;
+                        
+                        function rotateStep() {
+                            if (rotProgress >= rotSteps) {
+                                isAnimating = false;
+                                document.getElementById('btn2c').disabled = false;
+                                updateInfo('Operação completa! Reflexão no plano + Rotação 30° executadas.');
+                                return;
+                            }
+                            
+                            const currentAngle = (rotAngle / rotSteps) * (rotProgress + 1);
+                            
+                            // Aplicar rotação incremental
+                            const incrementalRotation = new THREE.Matrix4();
+                            incrementalRotation.makeRotationAxis(rotAxis, rotAngle / rotSteps);
+                            
+                            group.position.applyMatrix4(incrementalRotation);
+                            group.rotateOnAxis(rotAxis, rotAngle / rotSteps);
+                            
+                            rotProgress++;
+                            setTimeout(rotateStep, 60 / animationSpeed);
+                        }
+                        rotateStep();
+                        break;
+                }
+            }
+            
+            executeOperation();
+        }
+
+        function showAllPaths() {
+            updateInfo('Exibindo visualização de todas as trajetórias possíveis...');
+            
+            // Trajetória circular do exercício 2a
+            const A = new THREE.Vector3(2, -2, -3);
+            const B = new THREE.Vector3(2, 1, 0);
+            const C = new THREE.Vector3(0, -1, -1);
+            
+            const CA = A.clone().sub(C);
+            const CB = B.clone().sub(C);
+            const axis = CA.clone().cross(CB).normalize();
+            const totalAngle = CA.angleTo(CB);
+            
+            const circularPath = [];
+            for (let i = 0; i <= 50; i++) {
+                const t = i / 50;
+                const angle = totalAngle * t;
+                const rotated = CA.clone();
+                rotated.applyAxisAngle(axis, angle);
+                circularPath.push(C.clone().add(rotated));
+            }
+            
+            createTrajectory(circularPath, 0x00ffff, 0.6);
+            
+            // Trajetória helicoidal exemplo
+            const helicalPath = [];
+            for (let t = 0; t <= 4 * Math.PI; t += 0.1) {
+                helicalPath.push(new THREE.Vector3(
+                    2 * Math.cos(t),
+                    t * 0.5,
+                    2 * Math.sin(t)
+                ));
+            }
+            
+            createTrajectory(helicalPath, 0xff00ff, 0.6);
+            
+            // Trajetória em forma de 8
+            const figurePath = [];
+            for (let t = 0; t <= 4 * Math.PI; t += 0.05) {
+                figurePath.push(new THREE.Vector3(
+                    3 * Math.sin(t),
+                    -2,
+                    1.5 * Math.sin(2 * t)
+                ));
+            }
+            
+            createTrajectory(figurePath, 0xffff00, 0.6);
+        }
+
+        init();
+    </script>
+</body>
+</html>
